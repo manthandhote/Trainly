@@ -1,0 +1,11 @@
+services:
+  trainly:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: trainly-app
+
+    ports:
+      - "8000:80"
+    restart: unless-stopped
