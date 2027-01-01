@@ -70,7 +70,103 @@ jobs:
           tags: |
             manthandhote/trainly:latest
             manthandhote/trainly:sha-${{ github.sha }}
+  
   deploy:
+    name: Deploy Trainly with Automatic Rollback
+    needs: docker
+    runs-on: [self-hosted, Linux, X64, trainly_wsl]
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Deploy and verify with rollback
+        env:
+          NEW_IMAGE: manthandhote/trainly:sha-${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+
+          echo "Saving currently running image..."
+
+          OLD_IMAGE=$(docker inspect --format='{{.Image}}' trainly-app)
+
+          echo "Previous image: $OLD_IMAGE"
+          echo "Pulling new image: $NEW_IMAGE"
+
+          docker pull "$NEW_IMAGE"
+
+          echo "Stopping old container..."
+          docker stop trainly-app
+          docker rm trainly-app
+
+          echo "Starting new container..."
+
+          docker run -d \
+            --name trainly-app \
+            --restart unless-stopped \
+            -p 8000:8080 \
+            "$NEW_IMAGE"
+
+          echo "Checking new deployment health..."
+
+          HEALTHY=0
+
+          for i in $(seq 1 15); do
+            if curl --fail --silent http://localhost:8000/health; then
+              HEALTHY=1
+              break
+            fi
+
+            echo "Health check attempt $i failed..."
+            sleep 2
+          done
+
+          if [ "$HEALTHY" -eq 1 ]; then
+            echo "Deployment successful!"
+            docker ps
+            exit 0
+          fi
+
+          echo "New deployment failed. Starting rollback..."
+
+          docker logs trainly-app || true
+          docker rm -f trainly-app || true
+
+          echo "Restoring previous image: $OLD_IMAGE"
+
+          docker run -d \
+            --name trainly-app \
+            --restart unless-stopped \
+            -p 8000:8080 \
+            "$OLD_IMAGE"
+
+          echo "Verifying rollback..."
+
+          ROLLBACK_HEALTHY=0
+
+          for i in $(seq 1 15); do
+            if curl --fail --silent http://localhost:8000/health; then
+              ROLLBACK_HEALTHY=1
+              break
+            fi
+
+            sleep 2
+          done
+
+          if [ "$ROLLBACK_HEALTHY" -eq 1 ]; then
+            echo "Rollback successful. Previous version restored."
+          else
+            echo "CRITICAL: Rollback failed health check!"
+            docker logs trainly-app || true
+          fi
+
+          exit 1
+
     name: Deploy Trainly to WSL
     needs: docker
     runs-on: [self-hosted, Linux, X64, trainly_wsl]
