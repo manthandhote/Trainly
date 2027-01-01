@@ -11,7 +11,7 @@ export function EquipmentStep({
 }) {
   return (
     <section aria-labelledby="eq-title">
-      <h2 id="eq-title" className="text-2xl font-bold">What do you have?</h2>
+      <h2 id="eq-title" className="text-2xl font-bold">Which equipment do you have?</h2>
       <p className="mt-1 text-ink-600 dark:text-ink-200">Select everything you can use. You will only get exercises that fit.</p>
       <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {EQUIPMENT.map(({ id, label }) => {
