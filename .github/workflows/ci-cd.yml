@@ -70,7 +70,7 @@ jobs:
           tags: |
             manthandhote/trainly:latest
             manthandhote/trainly:sha-${{ github.sha }}
-  
+
   deploy:
     name: Deploy Trainly with Automatic Rollback
     needs: docker
@@ -96,7 +96,6 @@ jobs:
           OLD_IMAGE=$(docker inspect --format='{{.Image}}' trainly-app)
 
           echo "Previous image: $OLD_IMAGE"
-          echo "Pulling new image: $NEW_IMAGE"
 
           docker pull "$NEW_IMAGE"
 
@@ -166,39 +165,3 @@ jobs:
           fi
 
           exit 1
-
-    name: Deploy Trainly to WSL
-    needs: docker
-    runs-on: [self-hosted, Linux, X64, trainly_wsl]
-
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-
-    steps:
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Pull latest Docker image
-        run: docker pull manthandhote/trainly:latest
-
-      - name: Stop existing container
-        run: docker stop trainly-app || true
-
-      - name: Remove existing container
-        run: docker rm trainly-app || true
-
-      - name: Start updated container
-        run: |
-          docker run -d \
-            --name trainly-app \
-            --restart unless-stopped \
-            -p 8000:8080 \
-            manthandhote/trainly:latest
-
-      - name: Verify deployment
-        run: |
-          sleep 5
-          docker ps
-          curl --fail http://localhost:8000/health
